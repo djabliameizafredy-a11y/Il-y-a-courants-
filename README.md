@@ -4,7 +4,7 @@ Plateforme communautaire pour savoir, quartier par quartier, s'il y a du courant
 
 ## Contenu actuel
 
-- `prototype/index.html` : prototype front-end mobile first, liquid glass blanc, thèmes clair et sombre, données mockées.
+- `prototype/index.html` : prototype front-end mobile first, Material UI, thèmes clair (crème) et sombre, données mockées.
 
 ## Prochaines étapes
 
