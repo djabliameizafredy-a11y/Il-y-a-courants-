@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test de la carte</title>
+<style>
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0 auto;padding:16px 16px 40px;max-width:560px;background:#fffcf5;color:#17140f}
+h1{font-size:22px;margin:8px 0}h2{font-size:15px;margin:22px 0 4px}
+.r{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #17140f18}.r b{width:24px;flex:none;font-size:18px}
+.ok{color:#0a6b3a}.ko{color:#b3261e}.wt{color:#8f5300}small{color:#6a6457}
+#m{height:300px;border-radius:18px;margin:14px 0;background:#e9e5da;overflow:hidden}
+button{min-height:48px;padding:0 22px;border-radius:999px;border:0;background:#17140f;color:#fff;font:inherit;font-weight:700}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#17140f0d;padding:10px;border-radius:12px}
+#verdict{margin:18px 0;padding:14px;border-radius:16px;background:#ffedcf;font-weight:600}
+</style>
+</head>
+<body>
+<h1>Test de la carte</h1>
+<p>Cette page vérifie ce qui permet, ou empêche, d’afficher la carte. Fais une capture d’écran du résultat si quelque chose est en échec.</p>
+<h2>1. Ton appareil</h2><div id="a"></div>
+<h2>2. Bibliothèque de carte (Leaflet)</h2><div id="b"></div>
+<h2>3. Fonds de carte</h2><div id="c"></div>
+<div id="verdict">Test en cours…</div>
+<div id="m" role="img" aria-label="Carte de test"></div>
+<button id="geo" type="button">Tester ma position</button> <span id="g"></span>
+<script>
+const $=id=>document.getElementById(id);
+function row(box,t){const r=document.createElement("div");r.className="r";r.innerHTML='<b class="wt">…</b><div></div>';$(box).appendChild(r);const set=(s,txt,d)=>{r.firstChild.className=s;r.firstChild.textContent=s==="ok"?"✓":s==="ko"?"✕":"…";r.lastChild.innerHTML=txt+(d?"<br><small>"+d+"</small>":"")};set("wt",t);return set}
+const ua=navigator.userAgent,wv=/; wv\)|FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|GSA\//.test(ua);
+row("a","Adresse : "+location.protocol+"//"+(location.host||"(fichier local)"))("ok","Adresse : "+location.protocol+"//"+(location.host||"fichier local"));
+row("a","")(navigator.onLine?"ok":"ko",navigator.onLine?"Internet : connecté":"Internet : hors ligne");
+row("a","")(wv?"ko":"ok",wv?"Navigateur intégré détecté (WhatsApp, Facebook…)":"Navigateur : normal",wv?"Ouvre le fichier avec Chrome : menu ⋮ puis « Ouvrir dans le navigateur »":"");
+const BASES=[["cdnjs","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min"],["jsDelivr","https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet"],["unpkg","https://unpkg.com/leaflet@1.9.4/dist/leaflet"]];
+function loadLeaflet(){return new Promise(done=>{let i=0;const next=()=>{if(window.L)return done(true);if(i>=BASES.length)return done(false);const [n,b]=BASES[i++],set=row("b","Leaflet via "+n);
+const c=document.createElement("link");c.rel="stylesheet";c.href=b+".css";document.head.appendChild(c);
+const s=document.createElement("script");s.src=b+".js";s.onload=()=>{set("ok","Leaflet via "+n+" : chargé");done(!!window.L)};s.onerror=()=>{set("ko","Leaflet via "+n+" : bloqué ou injoignable");next()};document.head.appendChild(s)};next()})}
+const z=12,n=2**z,la=6.1725,ln=1.2314,x=Math.floor((ln+180)/360*n),y=Math.floor((1-Math.log(Math.tan(la*Math.PI/180)+1/Math.cos(la*Math.PI/180))/Math.PI)/2*n);
+const P=[["CARTO plan clair","https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"],["CARTO plan sombre","https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"],["OpenStreetMap","https://tile.openstreetmap.org/{z}/{x}/{y}.png"],["Esri satellite","https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"]];
+const fill=u=>u.replace("{s}","a").replace("{z}",z).replace("{x}",x).replace("{y}",y);
+const tryImg=u=>new Promise(res=>{const t0=performance.now(),i=new Image(),to=setTimeout(()=>{i.src="";res({ok:false,why:"trop long (plus de 8 s)"})},8000);i.onload=()=>{clearTimeout(to);res({ok:true,ms:Math.round(performance.now()-t0)})};i.onerror=()=>{clearTimeout(to);res({ok:false,why:"refusé ou bloqué"})};i.src=u+"?t="+Date.now()});
+(async()=>{
+  const leaf=await loadLeaflet();
+  const good=[];
+  for(const [name,tpl] of P){const set=row("c",name);const r=await tryImg(fill(tpl));r.ok?(good.push([name,tpl]),set("ok",name+" : OK",r.ms+" ms")):set("ko",name+" : en échec",r.why)}
+  const v=$("verdict"),oks=good.length;
+  if(!leaf)v.textContent="Leaflet ne se charge pas : la carte ne pourra pas s’afficher. Vérifie ta connexion, ou ouvre le fichier avec Chrome depuis un lien https.";
+  else if(!oks)v.textContent="Leaflet est chargé mais aucun fond de carte ne répond : Internet est coupé ou les serveurs de cartes sont bloqués sur ce réseau.";
+  else v.textContent="La carte peut fonctionner. "+(good.length<P.length?"Certains fonds sont bloqués, l’app bascule automatiquement sur un fond qui répond. ":"")+"Fond utilisé ci-dessous : "+good[0][0]+".";
+  v.style.background=leaf&&oks?"#d9f4e4":"#fde2df";
+  if(leaf&&oks){const m=L.map("m",{scrollWheelZoom:false}).setView([la,ln],12);L.tileLayer(good[0][1],{maxZoom:19,subdomains:"abc",attribution:good[0][0]}).addTo(m);L.circleMarker([la,ln],{radius:10,color:"#fff",weight:3,fillColor:"#e5484d",fillOpacity:1}).addTo(m)}
+})();
+$("geo").onclick=()=>{const g=$("g");g.textContent="…";navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>g.textContent="✓ "+p.coords.latitude.toFixed(4)+", "+p.coords.longitude.toFixed(4),e=>g.textContent="✕ refusée ou indisponible ("+e.code+")"):g.textContent="✕ non prise en charge"};
+</script>
+</body>
+</html>
