@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/components/store";
-import { BottomNav, Toast } from "@/components/ui";
+import { BottomNav, Splash, Toast, ZonePreview } from "@/components/ui";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
@@ -21,11 +21,17 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr" className={inter.variable} suppressHydrationWarning>
+      <head>
+        {/* avant le premier affichage : prépare l'écran d'introduction (sauf si l'utilisateur réduit les animations) */}
+        <script dangerouslySetInnerHTML={{ __html: 'if(!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("boot","splash-wait")' }} />
+      </head>
       <body>
+        <Splash />
         <AppProvider>
           <main className="app">{children}</main>
           <BottomNav />
           <Toast />
+          <ZonePreview />
         </AppProvider>
       </body>
     </html>

@@ -25,7 +25,8 @@ export function ago(iso: string | null): string {
   const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
   if (m < 1) return "à l’instant";
   if (m < 60) return `il y a ${m} min`;
-  return `il y a ${Math.round(m / 60)} h`;
+  if (m < 1440) return `il y a ${Math.round(m / 60)} h`;
+  return `il y a ${Math.round(m / 1440)} j`;
 }
 
 // Mise à jour optimiste d'un vote (corrigée ensuite par la réponse du serveur).

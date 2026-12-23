@@ -12,13 +12,16 @@ export const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
 
 /* Fond de carte avec bascule automatique : 4 tuiles en échec sans aucune réussie => fournisseur suivant. */
 export function Tiles({ dark, base = "plan" }: { dark: boolean; base?: Base }) {
-  const chain = useMemo(() => tileChain(base, dark), [base, dark]);
+  const { mapKey } = useApp();
+  const map = useMap();
+  const chain = useMemo(() => tileChain(base, dark, mapKey), [base, dark, mapKey]);
   const [i, setI] = useState(0);
   const [fail, setFail] = useState(false);
   const errs = useRef(0);
   const ok = useRef(0);
   useEffect(() => { setI(0); setFail(false); errs.current = 0; ok.current = 0; }, [chain]);
   const p = chain[Math.min(i, chain.length - 1)];
+  useEffect(() => { const c = map.getContainer(); c.classList.toggle("inv", !!p.inv); return () => c.classList.remove("inv"); }, [p.inv, map]);
   return (
     <>
       <TileLayer

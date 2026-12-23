@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Disclaimer, Header, QuickVote, ZoneCard } from "@/components/ui";
+import { Disclaimer, Header, VoteCards, ZoneCard } from "@/components/ui";
 import { useApp } from "@/components/store";
 import { fr } from "@/lib/fr";
 import { norm } from "@/lib/status";
@@ -10,7 +10,7 @@ export default function Home() {
   const { zones, error, refresh } = useApp();
   const [q, setQ] = useState("");
   const nq = norm(q);
-  const list = zones?.filter((z) => norm(z.name).includes(nq));
+  const list = zones?.filter((z) => norm(`${z.name} ${z.city}`).includes(nq));
   return (
     <>
       <Header title="Y A COURANT ?" menu />
@@ -18,7 +18,7 @@ export default function Home() {
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cherche ton quartier" aria-label="Chercher un quartier" autoComplete="off" />
       </label>
-      <QuickVote />
+      <VoteCards />
       <p className="lead">Les quartiers</p>
       {error && zones && <div className="warn" role="status">Connexion perdue. Dernières données connues.</div>}
       {!zones && !error && <div className="grid"><div className="sk" /><div className="sk" /></div>}

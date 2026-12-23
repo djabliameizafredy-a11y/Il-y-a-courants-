@@ -36,3 +36,16 @@ Référence unique du design pour les développeurs et les agents de code. Ne pa
 - Page Carte : panneau (service + stats 2×2) puis carte Plan/Satellite, zones d'influence colorées, cartes de verre Électricité/Eau pour le quartier touché, bouton de position rond.
 - Interactions : spinner puis coche au vote, rebond, secousse si erreur, « Copié ✓ », menu « + » en verre dépoli, interrupteurs à rebond, surbrillance de la barre du bas qui glisse et s'étire, détail qui « grandit ».
 - Règles : textes ≥ 12 px, boutons sur une seule ligne, ombres teintées de la couleur d'état, neutres d'une seule teinte, hauteurs en `svh`, rien ne défile en largeur, anneau de focus conservé.
+
+## Mise à jour : accueil et actualités
+- Accueil : la carte du **courant** est mise en valeur (grande, teintée selon l'état, boutons hauts, choix de « Mon quartier » + « Voir »). Le vote pour l'**eau** est une carte **à part** (bord pointillé, plus petite). Plus de carte à fond d'image pour le vote.
+- « Voir » : fenêtre avec aperçu de la zone sur la carte (zone d'influence + repère) et les stats électricité/eau, puis « Ouvrir la fiche » ou « Voir sur la carte ».
+- Actualités : fil sans fin façon Instagram (en-tête, image 4:5 ou texte en grand, j'aime, partager, « Voir plus »). Type affiché en toutes lettres (Actualité, Publicité, Info).
+- Plan de la carte : OpenStreetMap d'abord, puis CARTO ; clé MapTiler facultative dans Paramètres ; plan OSM inversé par CSS en mode sombre.
+
+## Mise à jour : image du vote, cartes de quartier, fluidité
+- L'image « électricité à gauche, eau à droite » reste derrière la carte d'information du vote (haut de l'accueil). Le courant y est en valeur (grand, bord de la couleur d'état) ; l'eau est un panneau à part (bord pointillé).
+- Les cartes de quartier (celles avec Oui/Non) n'ont **pas** d'image derrière : fond clair teinté selon l'état.
+- Aucune fausse carte : l'aperçu publié montre une grille neutre, la vraie carte n'existe que dans `carte-reelle.html` et dans le projet.
+- Marges d'écran 1,5 rem ; logo d'en-tête 46 px à `top: 1.15rem; left: 1.5rem`.
+- Douceur : défilement lent, courbes `--ease`, ombres adoucies, changement de thème en fondu, apparition douce des pages, retour tactile sur les boutons.

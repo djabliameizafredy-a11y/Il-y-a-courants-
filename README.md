@@ -19,6 +19,9 @@ Dans `.env.local` : `NEXT_PUBLIC_API_MODE=live`. Les appels sont dans `src/lib/a
 |---|---|
 | `listZones` | `GET /api/zones` → `{ items: Zone[] }` |
 | `vote` | `POST /api/reports` `{ zoneId, service, isAvailable }` → `{ zone }` |
+| `listPosts` | `GET /api/posts?cursor&limit` → `{ items, nextCursor }` (fil sans fin) |
+| `createPost` | `POST /api/posts` `{ kind, title, text, zoneId, image, contact }` → `Post` (`kind` : `news`, `ad`, `info`) |
+| `likePost` | `POST /api/posts/:id/like` `{ like }` |
 | `createZone` | `POST /api/zones` → `Zone` ou `409 { items: { zone, score, reason }[] }` ; `?force=1` pour confirmer « c'est un autre quartier » (proposition) |
 
 L'identifiant anonyme part dans l'en-tête `X-Anonymous-Id`. Le calcul de l'état reste côté serveur ; `src/lib/status.ts` ne sert qu'au vote optimiste et au mode mock.
@@ -52,3 +55,25 @@ Les fichiers de `prototype/` et de `docs/` sont autonomes. La carte réelle a be
 - **Termux (Android)** : `pkg install python`, puis dans le dossier du projet `python -m http.server 8000`, puis ouvrir `http://localhost:8000/docs/` dans Chrome.
 - **GitHub Pages** : Settings, Pages, Source « Deploy from a branch », branche `main`, dossier `/docs`. L'adresse sera `https://<utilisateur>.github.io/<dépôt>/`.
 - **Fichier local** : ouvrir `prototype/carte-reelle.html` avec Chrome. En cas de doute, ouvrir d'abord `prototype/test-carte.html`.
+
+## Actualités, publicités, infos
+- Le bouton **Publier** (à côté du titre) propose Actualité, Publicité ou Info. Une publicité demande au moins un numéro. « Voir plus » ouvre le détail avec **Appeler**, **WhatsApp** et **Copier le numéro**.
+- Les contenus et numéros affichés sont des **exemples** (publicité solaire : `public/pub-solaire.jpg`), marqués comme tels.
+- Côté backend à prévoir : envoi des photos vers un stockage (ne transmettre que l'URL), limitation du nombre de publications par personne, masquage / signalement, vérification des numéros. Sans compte, une publicité n'est jamais « vérifiée » : l'app le dit dans le détail.
+
+## Voir la vraie carte sur un téléphone (sans installer Next.js)
+La page publiée dans l'aperçu Claude bloque les ressources externes : aucun fond de carte ne peut s'y afficher. Pour voir la vraie carte :
+1. Ouvre `prototype/carte-reelle.html` **avec Chrome** (pas dans la visionneuse de WhatsApp, Drive ou Claude), avec Internet.
+2. Ou, avec Termux : `pkg install python`, puis `cd ~/storage/downloads && python -m http.server 8080`, puis dans Chrome `http://localhost:8080/carte-reelle.html`. (Un vrai « http » envoie l'en-tête Referer que demande OpenStreetMap ; un fichier local ne l'envoie pas, la carte bascule alors sur CARTO.)
+3. En cas de doute : `prototype/test-carte.html` dit exactement ce qui bloque.
+
+## Écran d'introduction
+Séquence : dévoilement flou du logo au centre (0 à 1,5 s, `cubic-bezier(.16,1,.3,1)`), glissement vers le coin haut gauche à 1,65 s (0,95 s, `cubic-bezier(.22,1,.36,1)`, 170 px vers 46 px, coins 28 px vers 12 px), nom de l'app en fondu latéral, interface en fondu ascendant à 2,1 s. Désactivée si l'utilisateur réduit les animations. Code : `Splash` dans `src/components/ui.tsx`, styles `.splash` dans `globals.css`.
+
+
+## Carte intégrée à l'app
+- Plan (OpenStreetMap, CARTO en secours, MapTiler avec clé) et Satellite (Esri), dans l'app : aucun lien vers une carte externe.
+- « Agrandir » : la carte prend toute la page ; « Réduire » ou Échap : taille normale.
+- Contours de quartier **calculés** (`src/lib/geo.ts`, cellules de Voronoï limitées à 1,2 km, 2,5 km pour une ville seule) avec périmètre et superficie estimés. Ce ne sont pas des limites administratives : à remplacer par les données officielles quand elles existent.
+- Quartiers et villes d'exemple (Lomé, Aného, Tsévié, Kpalimé, Atakpamé, Sokodé, Kara, Dapaong) : coordonnées approximatives, à vérifier.
+- La carte a besoin d'Internet. Elle ne s'affiche pas dans l'aperçu intégré à Claude (ressources externes bloquées).

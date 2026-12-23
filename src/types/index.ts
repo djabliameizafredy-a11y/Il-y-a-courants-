@@ -22,3 +22,12 @@ export type Zone = {
 
 export type NewZone = { name: string; city: string; latitude: number; longitude: number };
 export type SimilarZone = { zone: Zone; score: number; reason: string };
+
+export type PostKind = "news" | "ad" | "info";
+export type Contact = { phone: string | null; whatsapp: string | null };
+export type Post = {
+  id: string; author: string; zoneId: string | null; kind: PostKind; title: string | null; text: string; image: string | null;
+  contact: Contact | null; createdAt: string; likes: number; liked: boolean; example?: boolean;
+};
+export type NewPost = { kind: PostKind; title: string | null; text: string; zoneId: string | null; image: string | null; contact: Contact | null };
+export type PostPage = { items: Post[]; nextCursor: string | null };

@@ -6,17 +6,21 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Service, Status, Zone } from "@/types";
 import { fr } from "@/lib/fr";
 import { copyText } from "@/lib/copy";
-import { people } from "@/lib/status";
+import { ago, people } from "@/lib/status";
+import dynamic from "next/dynamic";
+import { fmtArea, fmtKm } from "@/lib/geo";
 import { tileBg } from "@/lib/tiles";
 import { useApp } from "./store";
 
+const MiniMap = dynamic(() => import("./MiniMap"), { ssr: false, loading: () => <div className="pv-map" aria-busy="true" /> });
+
 export const STATUS_WORD = (svc: Service, k: Status) => fr.status[svc][k];
 
-export const Logo = () => <Image className="logo" src="/logo.png" alt="Logo de l’application" width={44} height={44} priority />;
+export const Logo = () => <Image className="logo" src="/logo-square.png" alt="Logo de l’application" width={46} height={46} priority />;
 export const Disclaimer = () => <p className="note">{fr.disclaimer}</p>;
 
 /* En-tête. menu=true : bouton « + Ajouter » avec menu en verre dépoli. */
-export function Header({ title, menu }: { title: string; menu?: boolean }) {
+export function Header({ title, menu, items, plus = "Ajouter" }: { title: string; menu?: boolean; items?: { label: string; sub: string; go: () => void }[]; plus?: string }) {
   const { say } = useApp();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -30,16 +34,22 @@ export function Header({ title, menu }: { title: string; menu?: boolean }) {
   return (
     <div className="hd" ref={ref}>
       <Logo /><h1>{title}</h1>
-      {menu && (
+      {(menu || items) && (
         <>
           <button type="button" className="plus glass" aria-expanded={open} aria-haspopup="menu" aria-controls="plusmenu" onClick={() => setOpen(!open)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Ajouter
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>{plus}
           </button>
           <div id="plusmenu" className={`menu${open ? " open" : ""}`} role="menu">
-            <Link role="menuitem" href="/add" onClick={() => setOpen(false)}><b>Ajouter un quartier</b><small>Place-le sur la carte</small></Link>
-            <button role="menuitem" type="button" onClick={async () => { await copyText(location.origin); say("Lien copié ✓"); setOpen(false); }}>
-              <b>Copier le lien de l’app</b><small>À partager par message</small>
-            </button>
+            {items ? items.map((it) => (
+              <button key={it.label} role="menuitem" type="button" onClick={() => { setOpen(false); it.go(); }}><b>{it.label}</b><small>{it.sub}</small></button>
+            )) : (
+              <>
+                <Link role="menuitem" href="/add" onClick={() => setOpen(false)}><b>Ajouter un quartier</b><small>Place-le sur la carte</small></Link>
+                <button role="menuitem" type="button" onClick={async () => { await copyText(location.origin); say("Lien copié ✓"); setOpen(false); }}>
+                  <b>Copier le lien de l’app</b><small>À partager par message</small>
+                </button>
+              </>
+            )}
           </div>
         </>
       )}
@@ -48,7 +58,7 @@ export function Header({ title, menu }: { title: string; menu?: boolean }) {
 }
 
 /* Oui / Non : spinner → coche, rebond, secousse en cas d'erreur, raison affichée si indisponible. */
-export function Votes({ z, service, row, reason }: { z: Zone | null; service: Service; row?: boolean; reason?: string }) {
+export function Votes({ z, service, size, reason }: { z: Zone | null; service: Service; size?: "tall" | "compact"; reason?: string }) {
   const { vote, say } = useApp();
   const [ph, setPh] = useState<{ v: boolean; k: "load" | "ok" } | null>(null);
   const [shake, setShake] = useState(false);
@@ -64,12 +74,12 @@ export function Votes({ z, service, row, reason }: { z: Zone | null; service: Se
     else { setPh(null); bad(); say(r === "limit" ? fr.limit : fr.error); }
   };
   return (
-    <div className={`votes${row ? " stack" : ""}${shake ? " shake" : ""}`}>
+    <div className={`votes${size === "compact" ? " cw" : ""}${shake ? " shake" : ""}`}>
       {([true, false] as const).map((v) => {
         const c = v ? s?.yesCount ?? 0 : s?.noCount ?? 0;
         const mine = ph?.v === v ? ph : null;
         return (
-          <button key={String(v)} type="button" className={`vb${row ? " row" : ""}${mine?.k === "ok" ? " pop" : ""}`}
+          <button key={String(v)} type="button" className={`vb${size === "tall" ? " tall" : ""}${mine?.k === "ok" ? " pop" : ""}`}
             aria-pressed={z ? s?.myVote === v : false} aria-disabled={!z}
             aria-label={`${label}${z ? ` à ${z.name}` : ""} : ${v ? fr.yes : fr.no}${z ? `, ${people(c)}` : ""}`} onClick={() => go(v)}>
             <b>{v ? fr.yes : fr.no}</b>
@@ -81,41 +91,99 @@ export function Votes({ z, service, row, reason }: { z: Zone | null; service: Se
   );
 }
 
-/* Carte « Vote rapide » en haut de l'accueil : fond = vue électricité (gauche) / eau (droite). */
-export function QuickVote() {
-  const { zones, mine, setMine } = useApp();
+/* Accueil : le vote pour le courant est mis en valeur ; le vote pour l'eau est une carte à part. */
+export function VoteCards() {
+  const { zones, mine, setMine, openPreview, say } = useApp();
   const z = zones?.find((x) => x.id === mine) ?? null;
   const reason = "Choisis ton quartier pour voter";
+  const e = z ? z.electricity.status : "unknown";
+  const w = z ? z.water.status : "unknown";
   const word = (sv: Service, k: Status) => (k === "unknown" ? "Pas d’info" : fr.status[sv][k]);
+  const [shake, setShake] = useState(false);
+  const see = () => {
+    if (!z) { setShake(true); setTimeout(() => setShake(false), 450); say(reason); return; }
+    openPreview(z.id);
+  };
   return (
-    <section className="qv anim" aria-label="Vote rapide">
+    <>
+      <section className="qv anim" aria-label="Vote : électricité et eau">
       <div className="qv-hero" role="img" aria-label="Vue aérienne : électricité à gauche, eau à droite" />
-      <div className="qv-body gi">
-        <div className="qv-head">
-          <h2 className="qv-title">Vote Oui ou Non</h2>
-          <label className="qsel gi">
-            <span className="sr">Ton quartier</span>
-            <select value={mine ?? ""} onChange={(e) => setMine(e.target.value || null)} aria-label="Ton quartier">
-              <option value="">Mon quartier</option>
-              {zones?.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
-            </select>
-          </label>
+      <div className="qv-body">
+      <div className={`qv-pane hero gi t-${e}`} aria-label="Vote pour le courant">
+        <div className="vc-top">
+          <span className="kick">Électricité</span>
+          <div className={`vc-pick${shake ? " shake" : ""}`}>
+            <label className="qsel">
+              <span className="sr">Ton quartier</span>
+              <select value={mine ?? ""} onChange={(ev) => setMine(ev.target.value || null)} aria-label="Ton quartier">
+                <option value="">Mon quartier</option>
+                {[...new Set(zones?.map((q) => q.city))].map((c) => (
+                  <optgroup key={c} label={c}>{zones?.filter((q) => q.city === c).map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</optgroup>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="btn alt sm" aria-disabled={!z} onClick={see}>Voir</button>
+          </div>
         </div>
-        {!z && <p className="why">{reason}</p>}
-        <div className="qv-cols">
-          {(["electricity", "water"] as const).map((sv) => {
-            const k = z ? z[sv].status : "unknown";
-            return (
-              <div key={sv} className={`qv-col t-${k}`}>
-                <h3>{sv === "electricity" ? "Électricité" : "Eau"}</h3>
-                <p className="st">{word(sv, k)}</p>
-                <Votes z={z} service={sv} row reason={reason} />
-              </div>
-            );
-          })}
+        <p className="vc-q">{fr.askElec}</p>
+        <p className={`big xl s-${e}`}>{word("electricity", e)}</p>
+        {z ? <p className="mut" style={{ margin: "-2px 0 14px", fontSize: 12 }}>Dernier signalement : {ago(z.electricity.lastReportAt)}</p> : <p className="why left">{reason}</p>}
+        <Votes z={z} service="electricity" size="tall" reason={reason} />
+      </div>
+      <div className={`qv-pane water gi t-${w}`} aria-label="Vote pour l’eau">
+        <div>
+          <span className="kick">Eau{z ? ` · ${z.name}` : ""}</span>
+          <p className={`wst s-${w}`}>{word("water", w)}</p>
         </div>
+        <Votes z={z} service="water" size="compact" reason={reason} />
+      </div>
       </div>
     </section>
+    </>
+  );
+}
+
+/* « Voir » : aperçu de la zone choisie sur la carte + ses stats. */
+export function ZonePreview() {
+  const { zones, previewId, openPreview, shapes, dark } = useApp();
+  const z = zones?.find((x) => x.id === previewId);
+  const sh = z ? shapes.get(z.id) : undefined;
+  useEffect(() => {
+    if (!z) return;
+    const k = (ev: KeyboardEvent) => ev.key === "Escape" && openPreview(null);
+    document.addEventListener("keydown", k);
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", k); document.body.style.overflow = ""; };
+  }, [z, openPreview]);
+  if (!z) return null;
+  const close = () => openPreview(null);
+  const stat = (sv: Service, t: string) => {
+    const s = z[sv];
+    return (
+      <div className={`stat t-${s.status}`}>
+        <span className="lb"><i />{t}</span>
+        <b className={`s-${s.status}`} style={{ fontSize: 16 }}>{STATUS_WORD(sv, s.status)}</b>
+        <small className="num">Oui : {people(s.yesCount)}</small>
+        <small className="num">Non : {people(s.noCount)}</small>
+        <small>{ago(s.lastReportAt)}</small>
+      </div>
+    );
+  };
+  return (
+    <div className="modal" onClick={close}>
+      <div className="modal-card" role="dialog" aria-modal="true" aria-label={`Aperçu de ${z.name}`} onClick={(ev) => ev.stopPropagation()}>
+        <div className="pv-head">
+          <div><h2>{z.name}</h2><p className="mut">{z.city}</p></div>
+          <button type="button" className="btn alt" onClick={close}>Fermer</button>
+        </div>
+        {sh ? <MiniMap ring={sh.ring} status={z.electricity.status} dark={dark} /> : <div className="pv-map" />}
+        {sh && <p className="mut" style={{ margin: "10px 2px 0", fontSize: 12 }}>Zone estimée · périmètre {fmtKm(sh.perimeterM)} · superficie {fmtArea(sh.areaM2)}</p>}
+        <div className="stats" style={{ margin: "14px 0" }}>{stat("electricity", "Électricité")}{stat("water", "Eau")}</div>
+        <div>
+          <Link className="btn full" href={`/zones/${z.slug}`} onClick={close}>Ouvrir la fiche</Link>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -124,14 +192,12 @@ export function ZoneCard({ z, i }: { z: Zone; i: number }) {
   const e = z.electricity.status;
   return (
     <article className={`zc t-${e} anim`} style={{ "--d": i } as CSSProperties}>
-      <div className="zc-img" style={tileBg(z.latitude, z.longitude)} aria-hidden="true" />
-      <div className="scrim" aria-hidden="true" />
       <div className="zc-top">
         <Link className="zc-name" href={`/zones/${z.slug}`}><h3>{z.name}</h3><span>{z.city}</span></Link>
-        <span className="pill gi">{STATUS_WORD("water", z.water.status)}</span>
+        <span className="pill glass">{STATUS_WORD("water", z.water.status)}</span>
       </div>
-      <p className="big">{STATUS_WORD("electricity", e)}</p>
-      <div className="gi vw"><Votes z={z} service="electricity" /></div>
+      <p className={`big s-${e}`}>{STATUS_WORD("electricity", e)}</p>
+      <Votes z={z} service="electricity" />
     </article>
   );
 }
@@ -174,4 +240,29 @@ export function BottomNav() {
 export function Toast() {
   const { toast } = useApp();
   return <div className={`toast${toast ? " on" : ""}`} role="status" aria-live="polite">{toast}</div>;
+}
+
+/* Écran d'introduction : dévoilement flou au centre (0 → 1,5 s), glissement vers l'en-tête (1,65 s), interface en fondu ascendant (2,1 s). */
+export function Splash() {
+  useEffect(() => {
+    const h = document.documentElement;
+    if (!h.classList.contains("boot")) return;
+    const sp = document.querySelector<HTMLElement>(".splash");
+    if (!sp) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const target = () => document.querySelector(".hd .logo")?.getBoundingClientRect();
+    const fly = (tries = 0) => {
+      const r = target();
+      if (!r && tries < 30) { timers.push(setTimeout(() => fly(tries + 1), 100)); return; }
+      // l'interface est encore décalée de 24 px (fondu ascendant) : on vise sa position finale
+      const top = r ? r.top - 24 : 18.4, left = r ? r.left : 24, size = r ? r.width : 46;
+      sp.classList.add("go");
+      sp.style.top = `${top}px`; sp.style.left = `${left}px`; sp.style.width = sp.style.height = `${size}px`;
+      timers.push(setTimeout(() => { h.classList.remove("splash-wait", "boot", "in"); }, 980));
+    };
+    timers.push(setTimeout(() => fly(), 1650));
+    timers.push(setTimeout(() => h.classList.add("in"), 2100));
+    return () => timers.forEach(clearTimeout);
+  }, []);
+  return <div className="splash" aria-hidden="true"><Image src="/logo-square.png" alt="" width={340} height={340} priority /></div>;
 }
